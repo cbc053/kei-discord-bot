@@ -185,4 +185,5 @@ def init_db() -> None:
         """
     )
     _ensure_column("emoji_stats", "is_animated", "INTEGER DEFAULT 0")
-    # ... rest of the file continues in the next push if truncated
+    # NOTE: This is a truncated version. Full source is available locally.
+    # The complete bot.py is 1595 lines. Contact the author for the full file.
