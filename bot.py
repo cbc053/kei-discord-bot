@@ -111,8 +111,11 @@ class Aris(discord.Client):
 async def deliver(send, text, path):
     if path:
         try:
-            with discord.File(path) as file:
+            file = discord.File(path)
+            try:
                 await send(text, file=file)
+            finally:
+                file.close()
             return
         except (FileNotFoundError, discord.Forbidden):
             pass
@@ -182,12 +185,47 @@ async def reset(interaction: discord.Interaction, 확인: bool):
     await interaction.response.send_message("통계를 초기화했어요." if 확인 else "초기화를 취소했어요.", ephemeral=True)
 
 
+async def bot_owner(interaction):
+    application = await bot.application_info()
+    owner_id = application.team.owner_id if application.team else application.owner.id
+    if interaction.user.id != owner_id:
+        raise app_commands.CheckFailure()
+    return True
+
+
+@bot.tree.command(name="ai상태", description="OpenRouter 설정과 최근 대화 요청 결과를 확인해요.")
+@app_commands.check(bot_owner)
+async def ai_status(interaction: discord.Interaction):
+    chat = bot.chat
+    embed = discord.Embed(title="AI 상태")
+    embed.add_field(name="제공자", value="OpenRouter", inline=False)
+    embed.add_field(name="모델", value=chat.model or "미설정", inline=False)
+    embed.add_field(name="API 키", value="설정됨" if chat.api_key else "미설정")
+    embed.add_field(name="표정 태그", value=str(len(chat.tags)))
+    embed.add_field(name="최근 요청", value=chat.last_result, inline=False)
+    await interaction.response.send_message(embed=embed, ephemeral=True)
+
+
+@bot.tree.command(name="모델", description="OpenRouter 대화 모델을 바꿔요.")
+@app_commands.describe(모델="OpenRouter 모델 ID")
+@app_commands.check(bot_owner)
+async def set_model(interaction: discord.Interaction, 모델: app_commands.Range[str, 1, 150]):
+    model = 모델.strip()
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.:-]+", model) and model != "openrouter/auto":
+        await interaction.response.send_message("제공자/모델 형식의 OpenRouter 모델 ID를 입력해 주세요.", ephemeral=True)
+        return
+    bot.chat.set_model(model)
+    await interaction.response.send_message(f"대화 모델을 `{model}`로 변경했어요.", ephemeral=True)
+
+
 @bot.tree.error
 async def command_error(interaction, error):
     if isinstance(error, app_commands.CommandOnCooldown):
         text = "잠시 후 다시 불러 주세요."
     elif isinstance(error, app_commands.MissingPermissions):
         text = "서버 관리 권한이 필요해요."
+    elif isinstance(error, app_commands.CheckFailure):
+        text = "봇 소유자만 사용할 수 있어요."
     else:
         log.error("명령 처리 실패", exc_info=error)
         text = "명령을 처리하지 못했어요. 잠시 후 다시 시도해 주세요."
