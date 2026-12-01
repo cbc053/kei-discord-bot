@@ -10,6 +10,7 @@ import discord
 from discord import app_commands
 from dotenv import load_dotenv
 
+from card import render_card
 from chat import Conversation
 from stats import Statistics
 
@@ -111,14 +112,19 @@ class Aris(discord.Client):
 async def deliver(send, text, path):
     if path:
         try:
-            file = discord.File(path)
-            try:
-                await send(text, file=file)
-            finally:
-                file.close()
-            return
-        except (FileNotFoundError, discord.Forbidden):
-            pass
+            card = await asyncio.to_thread(render_card, path, text)
+        except (OSError, ValueError):
+            log.exception("대사 카드를 만들 수 없습니다.")
+        else:
+            with card:
+                file = discord.File(card, filename="aris-card.png", description=text)
+                try:
+                    await send(file=file)
+                    return
+                except discord.Forbidden:
+                    log.info("카드 첨부 권한이 없습니다.")
+                finally:
+                    file.close()
     await send(text)
 
 
