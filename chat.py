@@ -78,15 +78,30 @@ class Conversation:
             turn = {"role": "user", "content": question[:600]}
             messages = [{"role": "system", "content": self.prompt}, *previous, turn]
             model = self.model
+            request = {"model": model, "messages": messages, "max_tokens": 1024}
+            if model == "google/gemini-4-hydrogen":
+                request["reasoning"] = {"effort": "low"}
             try:
                 async with self.session.post(
                     "https://openrouter.ai/api/v1/chat/completions",
                     headers={"Authorization": "Bearer " + self.api_key},
-                    json={"model": model, "messages": messages, "max_tokens": 350},
+                    json=request,
                 ) as response:
                     response.raise_for_status()
                     data = await response.json()
-                raw = data["choices"][0]["message"]["content"].strip()
+                if data.get("error"):
+                    raise ValueError("OpenRouter가 응답 본문에 오류를 반환했어요.")
+                choice = data["choices"][0]
+                content = choice["message"].get("content")
+                if content is None or (isinstance(content, str) and not content.strip()):
+                    if choice.get("finish_reason") == "length":
+                        raise ValueError("출력 토큰 한도에 도달해 대사가 비었어요.")
+                    if choice.get("finish_reason") == "content_filter":
+                        raise ValueError("콘텐츠 필터로 대사가 반환되지 않았어요.")
+                    raise ValueError("모델이 대사 없이 응답했어요.")
+                if not isinstance(content, str):
+                    raise ValueError("모델 대사가 텍스트 형식이 아니에요.")
+                raw = content.strip()
                 if raw.startswith("```") and raw.endswith("```"):
                     raw = raw.partition("\n")[2][:-3].strip()
                 if not raw:
@@ -106,7 +121,9 @@ class Conversation:
             except (aiohttp.ClientError, asyncio.TimeoutError, ValueError, KeyError, IndexError, TypeError, AttributeError) as exc:
                 status = getattr(exc, "status", None)
                 self.last_result = f"{model} · " + (
-                    f"OpenRouter HTTP {status}" if status else f"응답 처리 실패 ({type(exc).__name__})"
+                    f"OpenRouter HTTP {status}" if status else (
+                        str(exc) if type(exc) is ValueError else f"응답 처리 실패 ({type(exc).__name__})"
+                    )
                 )
                 log.warning("OpenRouter request failed (%s, status=%s)", type(exc).__name__, getattr(exc, "status", None))
                 await send("지금은 답변을 가져오기 어려워요. 잠시 후 다시 불러 주세요.", None)
