@@ -1,56 +1,37 @@
-# 케이 디스코드 봇 (Kei Discord Bot)
+# 아리스 디스코드 봇
 
-블루 아카이브 텐도 케이 페르소나 기반 디스코드 봇.
+개인 서버용 이모지 확대, 사용량 통계, 아리스와의 짧은 대화를 제공합니다.
 
-## 기능
+## Ubuntu에서 처음 실행하기
 
-- 커스텀 이모지 단독 전송 시 자동 고화질 확대 + 원본 메시지 삭제
-- 이모지·스티커 사용량 통계 (`/인기`, `/비인기`)
-- `/케이야` 짧은 대화 + 감정 태그 기반 반응 이미지
-- 유저별 대화 기억 (자동 요약)
-- OpenRouter / Gemini / OpenAI 호환 엔드포인트 전환
+Python 3.10 이상과 venv를 준비합니다. 기존 봇과 다른 폴더에 설치합니다.
 
-## 준비
-
-1. Discord Developer Portal에서 봇 생성
-   - Message Content Intent 활성화
-   - 스코프: `bot` + `applications.commands`
-   - 권한: 메시지 보기/보내기, 임베드, 메시지 관리, 파일 첨부
-2. 같은 폴더에 `token.txt` 생성 후 봇 토큰 입력
-3. AI 대화 사용 시 `openrouter.txt`에 OpenRouter API 키 입력
-4. `prompt.txt`에 말투 설정 (기본 제공)
-
-```powershell
-py -m pip install -r requirements.txt
-py bot.py
+```sh
+git clone --branch aris-rebuild https://github.com/cbc053/kei-discord-bot.git aris-bot
+cd aris-bot
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+cp .env.example .env
+chmod 600 .env
+mkdir -p data
 ```
 
-또는 `run.ps1` 실행.
+1. WinSCP에서 `.env`를 열어 Discord 봇 토큰, OpenRouter 키와 모델 ID를 입력합니다. 첫 줄에 기존 봇의 토큰 값을 쓸 수 있습니다. 모델 변경은 파일을 저장한 뒤 재시작하면 적용됩니다.
+2. 아리스 표정 ZIP에서 `hosted/`와 `bot_expressions.json`을 꺼내 `bot.py` 옆에 놓습니다. 매핑 파일의 상대 경로로 이미지를 찾습니다. 표정 파일 없이 시작하면 대사를 텍스트로 보냅니다.
+3. 통계 백업 파일을 **첫 실행 전에** `data/aris-stats.db`로 올립니다. 새 파일을 올릴 때 봇은 정지 상태여야 합니다. 기존 봇이 백업 이후에도 사용되었다면 교체 직전 최종 집계를 반영합니다.
+4. Discord 개발자 포털에서 Message Content Intent를 켭니다. 초대 범위는 bot, applications.commands이며 채널 보기, 메시지 보내기, 링크 첨부, 파일 첨부, 메시지 관리 권한을 부여합니다.
+5. 같은 토큰의 기존 프로세스를 종료하고 `.venv/bin/python bot.py`로 실행합니다. nohup으로 운영하려면 대신 `nohup .venv/bin/python bot.py > bot.log 2>&1 &`를 사용합니다.
 
-## 주요 명령
+## 사용법
 
-| 명령 | 설명 |
-|------|------|
-| `/인기` | 이모지·스티커 사용량 TOP 10 |
-| `/비인기` | 미사용·저조 사용 항목 |
-| `/케이야 [말]` | 짧은 대화 + 반응 이미지 |
-| `/통계초기화` | 집계 초기화 (관리자) |
-| `/제공자` `/모델` `/엔드포인트` | AI 백엔드 전환 |
+| 호출 | 동작 |
+| --- | --- |
+| /아리스야 내용 | 한두 문장과 표정 한 장으로 답합니다. 멘션 또는 아리스 메시지에 대한 답장도 인식합니다. |
+| /인기, /비인기 | 서버에 현재 등록된 이모지와 스티커의 사용 횟수를 봅니다. 반응으로 쓴 커스텀 이모지도 포함합니다. |
+| /통계초기화 | 서버 관리자가 확인하면 해당 서버 통계를 초기화합니다. |
 
-## 반응 이미지
+커스텀 이모지 한 개만 보낸 메시지는 확대본을 먼저 올린 뒤 원본을 삭제합니다. 첨부물이나 답장이 있는 메시지는 보존합니다.
 
-`hosted/` 폴더 아래에 태그명으로 하위 폴더를 만들고 이미지를 넣습니다.
+최근 대화는 서버·채널·사용자별 3왕복만 메모리에 보관합니다. 마지막 대화에서 15분이 지나면 다음 대화에 사용하지 않으며 재시작하면 모두 사라집니다. 최대 256개 대화를 보관합니다. 현재 발언과 최근 대화는 응답 생성을 위해 OpenRouter로 전달합니다. Discord에 보낸 메시지는 Discord 채널에 남습니다.
 
-```
-hosted/
-  웃음/1.jpg
-  화남/a.png
-  shy/shy_1.png
-```
-
-폴더 이름이 태그입니다. 파일을 넣거나 지우면 재시작 없이 다음 대화부터 적용됩니다.
-
-## 주의
-
-- `token.txt`, `openrouter.txt` 등 키 파일은 `.gitignore`에 포함되어 있습니다.
-- 이 저장소는 코드 공유용입니다. 실제 운영 시 키와 DB는 별도로 관리하세요.
+아리스 말투는 `prompt.txt`, 태그별 사용 조건과 파일은 `bot_expressions.json`에서 조정합니다. 키와 이미지, 사용 통계는 서버 폴더에서 관리합니다.
