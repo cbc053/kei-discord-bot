@@ -94,8 +94,13 @@ class Conversation:
             guild, _, user = scope
             prefs = await asyncio.to_thread(self.preferences.read, guild, user)
             previous = recent[1] if recent else []
+            notes = recent[2] if recent else []
             turn = {"role": "user", "content": question[:600]}
-            messages = [{"role": "system", "content": self.prompt + "\n선생님의 취향: " + ", ".join(prefs)}, *previous, turn]
+            messages = [{"role": "system", "content": self.prompt + "\n선생님의 취향: " + ", ".join(prefs)}]
+            older = [note for note in notes[:-3] if note]
+            if older:
+                messages.append({"role": "user", "content": "이전 대화 요약 자료(JSON): " + json.dumps(older, ensure_ascii=False)})
+            messages.extend([*previous, turn])
             model = self.model
             request = {"model": model, "messages": messages, "max_tokens": 1024}
             if self.search:
@@ -137,6 +142,8 @@ class Conversation:
                 if not isinstance(reply, str) or not reply.strip():
                     raise ValueError("empty reply")
                 reply = reply.strip()[:500]
+                note = payload.get("summary")
+                note = " ".join(note.split())[:120] if isinstance(note, str) else ""
                 tag = payload.get("expression")
                 path = self.image(tag if isinstance(tag, str) else "neutral")
             except (aiohttp.ClientError, asyncio.TimeoutError, ValueError, KeyError, IndexError, TypeError, AttributeError) as exc:
@@ -151,7 +158,7 @@ class Conversation:
                 return
             self.last_result = f"{model} · 응답 받음"
             await send(reply, path)
-            self.history[scope] = (monotonic(), [*previous, turn, {"role": "assistant", "content": reply}][-6:])
+            self.history[scope] = (monotonic(), [*previous, turn, {"role": "assistant", "content": reply}][-6:], [*notes, note][-11:])
             self.history.move_to_end(scope)
             if len(self.history) > 256:
                 self.history.popitem(last=False)
