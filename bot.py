@@ -207,6 +207,7 @@ async def ai_status(interaction: discord.Interaction):
     embed.add_field(name="제공자", value="OpenRouter", inline=False)
     embed.add_field(name="모델", value=chat.model or "미설정", inline=False)
     embed.add_field(name="API 키", value="설정됨" if chat.api_key else "미설정")
+    embed.add_field(name="웹 검색 도구", value="켜짐" if chat.search else "꺼짐")
     embed.add_field(name="표정 태그", value=str(len(chat.tags)))
     embed.add_field(name="최근 요청", value=chat.last_result, inline=False)
     await interaction.response.send_message(embed=embed, ephemeral=True)
@@ -217,11 +218,29 @@ async def ai_status(interaction: discord.Interaction):
 @app_commands.check(bot_owner)
 async def set_model(interaction: discord.Interaction, 모델: app_commands.Range[str, 1, 150]):
     model = 모델.strip()
-    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.:-]+", model) and model != "openrouter/auto":
-        await interaction.response.send_message("제공자/모델 형식의 OpenRouter 모델 ID를 입력해 주세요.", ephemeral=True)
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.:-]+", model) and not re.fullmatch(r"@preset/[A-Za-z0-9_-]+", model):
+        await interaction.response.send_message("제공자/모델 또는 @preset/이름를 입력해 주세요.", ephemeral=True)
         return
     bot.chat.set_model(model)
     await interaction.response.send_message(f"대화 모델을 `{model}`로 변경했어요.", ephemeral=True)
+
+
+@bot.tree.command(name="기억", description="이 서버에서 아리스가 기억한 내 취향을 보거나 지워요.")
+async def preferences(interaction: discord.Interaction, 작업: Literal["보기", "삭제"] = "보기"):
+    guild, user = interaction.guild_id, interaction.user.id
+    if 작업 == "삭제":
+        if any(key[0] == guild and key[2] == user for key in bot.chat.busy):
+            await interaction.response.send_message("진행 중인 대화가 끝나면 다시 시도해 주세요.", ephemeral=True)
+            return
+        for key in list(bot.chat.history):
+            if key[0] == guild and key[2] == user:
+                del bot.chat.history[key]
+        await asyncio.to_thread(bot.chat.preferences.clear, guild, user)
+        text = "이 서버의 내 대화 기억과 취향을 지웠어요."
+    else:
+        rows = await asyncio.to_thread(bot.chat.preferences.read, guild, user)
+        text = "\n".join(rows) or "아직 기억한 취향이 없어요."
+    await interaction.response.send_message(text, ephemeral=True)
 
 
 @bot.tree.error
