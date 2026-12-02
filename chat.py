@@ -80,11 +80,6 @@ class Conversation:
         self.busy.add(scope)
         try:
             now = monotonic()
-            while self.history:
-                first = next(iter(self.history))
-                if now - self.history[first][0] < 900:
-                    break
-                self.history.popitem(last=False)
             recent = self.history.get(scope)
             self.attempts = {key: ts for key, ts in self.attempts.items() if now - ts < 8}
             if scope in self.attempts or (recent and now - recent[0] < 8):
